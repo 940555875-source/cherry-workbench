@@ -333,6 +333,25 @@ a.rd-note-book:hover{color:var(--blue-500)}
 [data-theme="dark"] .rd-auto{background:rgba(94,148,96,.16);border-color:rgba(94,148,96,.3);color:#A7C9AC}
 [data-theme="dark"] .rd-auto.warn{background:rgba(192,135,59,.16);border-color:rgba(192,135,59,.3);color:#E0B878}
 
+/* ===== v14.73 今日读书时长外显卡片 ===== */
+.rd-today{display:flex;align-items:center;gap:14px;padding:15px 16px;margin-bottom:16px;border-radius:12px;background:linear-gradient(135deg,#EEF3E9,#F7FAF4);border:1px solid #D7E4D0}
+[data-theme="dark"] .rd-today{background:rgba(94,148,96,.13);border-color:rgba(94,148,96,.3)}
+.rd-today-ico{flex:0 0 auto;width:46px;height:46px;border-radius:12px;background:#3E5C46;color:#fff;display:flex;align-items:center;justify-content:center;font-size:23px}
+[data-theme="dark"] .rd-today-ico{background:#4C7A58}
+.rd-today-body{flex:1;min-width:0}
+.rd-today-label{font-size:11px;color:var(--gray-500);margin-bottom:3px;font-weight:600}
+.rd-today-val{font-size:26px;font-weight:800;color:#3E5C46;line-height:1.15;font-variant-numeric:tabular-nums}
+.rd-today-val small{font-size:13px;font-weight:600;margin:0 3px}
+[data-theme="dark"] .rd-today-val{color:#A7C9AC}
+.rd-today-bar{height:6px;border-radius:3px;background:var(--gray-200);margin-top:9px;overflow:hidden}
+.rd-today-fill{height:100%;border-radius:3px;background:#3E5C46;transition:width .35s}
+[data-theme="dark"] .rd-today-fill{background:#4C7A58}
+.rd-today-tag{flex:0 0 auto;text-align:right;font-size:11px;font-weight:700;padding:6px 10px;border-radius:14px;background:var(--surface);color:#3E5C46;border:1px solid #D7E4D0;white-space:nowrap}
+.rd-today-tag.wait{color:#9A6B2F;background:#FDF3E7;border-color:#F0DCC0}
+[data-theme="dark"] .rd-today-tag{background:rgba(94,148,96,.18);border-color:rgba(94,148,96,.35);color:#A7C9AC}
+[data-theme="dark"] .rd-today-tag.wait{background:rgba(192,135,59,.16);border-color:rgba(192,135,59,.3);color:#E0B878}
+@media(max-width:560px){.rd-today{flex-wrap:wrap;gap:10px}.rd-today-tag{text-align:left}}
+
 /* ===== v14.71 阅读统计（独立前缀，不干扰知识库统计卡） ===== */
 .rds-switch{display:inline-flex;background:var(--gray-100);border-radius:9px;padding:2px;gap:2px}
 .rds-switch button{border:none;background:transparent;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:12px;color:var(--gray-500);font-family:inherit;transition:all .2s;white-space:nowrap}
@@ -1475,7 +1494,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.72</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.73</div>
     </div>
   </aside>
 
@@ -2111,7 +2130,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.72</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.73</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2162,7 +2181,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.72';
+const APP_VERSION = 'v14.73';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -6487,6 +6506,39 @@ function rdAutoMsgHTML() {
     ? `<div class="rd-auto${_rd.autoMsgKind === 'warn' ? ' warn' : ''}">${rdEsc(_rd.autoMsg)}</div>`
     : '';
 }
+// ---------- v14.73 今日读书时长外显（口径与打卡一致：本地00:00时间戳 / 1800秒） ----------
+function rdTodaySec(snap) {
+  const daily = (snap.stats && snap.stats.daily) || {};
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round(Number(daily[Math.floor(now.getTime() / 1000)] || 0)));
+}
+function rdTodayHTML(snap) {
+  const sec = rdTodaySec(snap);
+  const m = Math.floor(sec / 60), h = Math.floor(m / 60), mm = m % 60;
+  const val = h > 0 ? `${h}<small>小时</small>${mm}<small>分</small>` : `${m}<small>分钟</small>`;
+  const pct = Math.min(100, Math.round(sec / RD_CK_THRESHOLD * 100));
+  const ok = sec > RD_CK_THRESHOLD;
+  let checked = false;
+  try {
+    const habit = (state.checkins || []).find(x => !x.deleted_at && /阅读|读书|看书/.test(String(x.name || '')));
+    const todayKey = fmtDate(new Date());
+    checked = !!(habit && (habit.dates || []).includes(todayKey));
+  } catch (_) {}
+  const tag = ok
+    ? (checked ? '<span class="rd-today-tag">✅ 今日已达标并打卡</span>' : '<span class="rd-today-tag">✅ 已达标 · 待同步打卡</span>')
+    : (sec > 0
+        ? `<span class="rd-today-tag wait">再读 ${Math.ceil((RD_CK_THRESHOLD - sec) / 60)} 分钟可打卡</span>`
+        : '<span class="rd-today-tag wait">今日还未阅读</span>');
+  return `<div class="rd-today" id="rdTodayCard">
+    <div class="rd-today-ico">⏱️</div>
+    <div class="rd-today-body">
+      <div class="rd-today-label">今日读书时长 · ${rdEsc(fmtDate(new Date()))}</div>
+      <div class="rd-today-val">${val}</div>
+      <div class="rd-today-bar"><div class="rd-today-fill" style="width:${pct}%"></div></div>
+    </div>
+    ${tag}
+  </div>`;
+}
 function rdScrollToSection(k) {
   const sec = document.getElementById('rd-sec-' + k);
   if (sec && typeof sec.scrollIntoView === 'function') {
@@ -7052,7 +7104,7 @@ function rdRender() {
   const el = $('#rdContent');
   if (!el) return;
   const jm = rdJoinMaps(snap);
-  el.innerHTML = rdNavHTML() + rdAutoMsgHTML() +
+  el.innerHTML = rdNavHTML() + rdTodayHTML(snap) + rdAutoMsgHTML() +
     rdCalHTML(snap) + rdRecentHTML(snap, jm) + rdShelfHTML(snap, jm) + rdKBHTML(snap, jm) +
     rdMyNotesHTML(snap) + rdStatsHTML(snap);
 }
