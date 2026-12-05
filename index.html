@@ -1248,6 +1248,13 @@ a.rd-note-book:hover{color:var(--blue-500)}
   transition:all .2s;
 }
 .checkin-habit-del:hover{background:#F8E7E4;color:#CF574D}
+.checkin-habit-edit{
+  width:26px;height:26px;border-radius:50%;border:none;
+  background:transparent;color:var(--gray-400);cursor:pointer;
+  font-size:14px;display:flex;align-items:center;justify-content:center;
+  transition:all .2s;
+}
+.checkin-habit-edit:hover{background:#E7EFE3;color:#587E52}
 .checkin-undo{
   width:26px;height:26px;border-radius:50%;border:1.5px solid var(--gray-200);
   background:transparent;color:var(--gray-500);cursor:pointer;font-size:15px;line-height:1;
@@ -1494,7 +1501,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.73</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.74</div>
     </div>
   </aside>
 
@@ -2130,7 +2137,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.73</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.74</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2181,7 +2188,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.73';
+const APP_VERSION = 'v14.74';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -4168,6 +4175,7 @@ function renderCheckinPage() {
         <span class="checkin-actions">
           <button class="checkin-undo" data-id="${habit.id}" title="撤回一次"${count === 0 ? ' disabled' : ''}>−</button>
           <button class="checkin-toggle${done ? ' done' : ''}" data-id="${habit.id}">${done ? '✓ 已达成' : '+1 打卡'}</button>
+          <button class="checkin-habit-edit" data-id="${habit.id}" title="编辑任务">✎</button>
           <button class="checkin-habit-del" data-id="${habit.id}" title="删除">×</button>
         </span>
       </div>`;
@@ -4178,9 +4186,11 @@ function renderCheckinPage() {
 $('#checkinHabits').addEventListener('click', e => {
   const toggleBtn = e.target.closest('.checkin-toggle');
   const undoBtn = e.target.closest('.checkin-undo');
+  const editBtn = e.target.closest('.checkin-habit-edit');
   const delBtn = e.target.closest('.checkin-habit-del');
   if (toggleBtn) checkinIncrement(toggleBtn.dataset.id);
   if (undoBtn) checkinDecrement(undoBtn.dataset.id);
+  if (editBtn) openCheckinModal(editBtn.dataset.id);
   if (delBtn) {
     if (confirm('删除这个打卡习惯？')) {
       deleteRecord('checkins', delBtn.dataset.id);
@@ -4189,28 +4199,36 @@ $('#checkinHabits').addEventListener('click', e => {
   }
 });
 
-// --- Check-in add modal ---
-function openCheckinModal() {
-  $('#checkinModalTitle').textContent = '➕ 添加打卡';
-  $('#cmName').value = '';
-  $('#cmPeriod').value = '月';
-  $('#cmTarget').value = '';
+// --- Check-in add/edit modal ---
+let _editingCheckinId = null;
+function openCheckinModal(id) {
+  const habit = id ? state.checkins.find(h => h.id === id && !h.deleted_at) : null;
+  _editingCheckinId = habit ? habit.id : null;
+  $('#checkinModalTitle').textContent = habit ? '✎ 编辑打卡' : '➕ 添加打卡';
+  $('#cmName').value = habit ? (habit.name || '') : '';
+  $('#cmPeriod').value = habit ? habitPeriod(habit) : '月';
+  $('#cmTarget').value = habit ? String(habitTarget(habit)) : '';
   $('#checkinOverlay').classList.remove('hidden');
   setTimeout(() => $('#cmName').focus(), 50);
 }
-function closeCheckinModal() { $('#checkinOverlay').classList.add('hidden'); }
+function closeCheckinModal() { $('#checkinOverlay').classList.add('hidden'); _editingCheckinId = null; }
 function saveCheckinModal() {
   const name = $('#cmName').value.trim();
   if (!name) { showDiagToast('请输入打卡标题'); return; }
   const period = $('#cmPeriod').value;
   const target = parseInt($('#cmTarget').value, 10);
   if (!Number.isFinite(target) || target < 1) { showDiagToast('请填写有效的打卡次数（正整数）'); return; }
-  createRecord('checkins', { id: 'c_' + Date.now(), name, period, target, dates: [] });
+  if (_editingCheckinId) {
+    // v14.74: 编辑保留历史打卡日期(dates)，只改标题/周期/目标，走 updateRecord 触发云端同步
+    updateRecord('checkins', _editingCheckinId, { name, period, target });
+  } else {
+    createRecord('checkins', { id: 'c_' + Date.now(), name, period, target, dates: [] });
+  }
   closeCheckinModal();
-  renderCheckinPage(); renderOverviewModules();
+  renderCheckinPage(); renderCalendar(); renderOverviewModules();
 }
 
-$('#btnAddCheckin').addEventListener('click', openCheckinModal);
+$('#btnAddCheckin').addEventListener('click', () => openCheckinModal());
 $('#btnCheckinCancel').addEventListener('click', closeCheckinModal);
 $('#checkinOverlay').addEventListener('click', e => { if (e.target === $('#checkinOverlay')) closeCheckinModal(); });
 $('#btnCheckinSave').addEventListener('click', saveCheckinModal);
