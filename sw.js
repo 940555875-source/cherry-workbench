@@ -1,6 +1,7 @@
-// amber的工作台 Service Worker v14.74
+// amber的工作台 Service Worker v14.75
 // v14.73: 读书空间顶部外显「今日读书时长」卡片（时长+30分钟打卡进度条+达标状态）
 // v14.74: 打卡tab任务支持编辑（✎按钮复用弹窗改标题/周期/目标，保留历史打卡日期并同步云端）
+// v14.75: 月历单日事件>3时点日期弹「当日事件」面板（查看被折叠事件+新建+点事件进编辑）
 // v14.70: 读书空间重做四板块（阅读日历/最近读到/我的书架/知识库），快照结构 version 2
 // v14.68: 修复「删除后复活」— fullSync 应用云端墓碑到本地 + 重推滞留的本地墓碑
 // v14.67: 「同步失败」状态也可点击徽章触发重同步
@@ -39,7 +40,7 @@
 
 // v14.71: 读书空间加顶部导航、恢复阅读统计并置底、单日>30min自动为「阅读」打卡+1、书架按最近阅读排序
 // v14.72: 书架三态筛选(已读/在读中/未读)+排序切换(最新在读/最新加入)、新增读书笔记板块(文字+图片、可多次修改，复用 reading 表)
-const VERSION = 'amber-workbench-v14.74';
+const VERSION = 'amber-workbench-v14.75';
 const STATIC_CACHE = VERSION + '-static';
 
 // Use relative paths so this works on both domain root and GitHub Pages sub-paths.

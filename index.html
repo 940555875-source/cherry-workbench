@@ -562,6 +562,34 @@ a.rd-note-book:hover{color:var(--blue-500)}
   font-size:9px;color:#6EA469;font-weight:700;padding:1px 2px 0;
 }
 .cal-checkin-badge::before{content:'✓';font-size:9px}
+.cal-day.has-more .cal-day-more{color:var(--blue-500);font-weight:700}
+
+/* ===== v14.75 当日事件面板（月历单日事件>3 时点日期弹出） ===== */
+.dev-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.dev-head h2{font-size:18px;margin:0}
+.dev-date{font-size:12px;color:var(--gray-500);font-weight:600}
+.dev-list{display:flex;flex-direction:column;gap:8px;margin-top:16px;max-height:52vh;overflow-y:auto}
+.dev-item{
+  display:flex;align-items:center;gap:10px;
+  border:1.5px solid var(--gray-200);border-left:4px solid var(--blue-400);
+  border-radius:var(--radius-xs);padding:10px 12px;cursor:pointer;
+  background:var(--gray-50);transition:all .18s;
+}
+.dev-item:hover{background:var(--surface);border-color:var(--blue-300);transform:translateX(2px)}
+.dev-item.cat-旅游{border-left-color:#87AEC3}
+.dev-item.cat-竞体{border-left-color:#DF9F46}
+.dev-item.cat-运动{border-left-color:#6EA469}
+.dev-item.cat-医美{border-left-color:#D67E90}
+.dev-item.cat-其他{border-left-color:#A39F9A}
+.dev-time{flex-shrink:0;font-size:12.5px;font-weight:700;color:var(--gray-700);font-variant-numeric:tabular-nums}
+.dev-title{flex:1;font-size:14px;color:var(--gray-800);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev-cat{font-size:10px;font-weight:700;color:var(--gray-500);background:var(--gray-100);padding:2px 8px;border-radius:10px;flex-shrink:0}
+.dev-edit{font-size:13px;color:var(--blue-500);flex-shrink:0}
+.dev-empty{text-align:center;color:var(--gray-400);font-size:13px;padding:20px 0}
+.dev-footer{display:flex;gap:10px;margin-top:20px;justify-content:space-between}
+[data-theme="dark"] .dev-item{background:rgba(255,255,255,.04)}
+[data-theme="dark"] .dev-item:hover{background:rgba(255,255,255,.08)}
+[data-theme="dark"] .dev-cat{background:rgba(255,255,255,.08);color:var(--gray-400)}
 
 /* ===== Daily Plans ===== */
 .plan-card{border-top:3px solid var(--pink-300)}
@@ -1501,7 +1529,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.74</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.75</div>
     </div>
   </aside>
 
@@ -1850,6 +1878,21 @@ a.rd-note-book:hover{color:var(--blue-500)}
   <button class="ev-popup-item" data-act="move">📅 移动至其他日期</button>
 </div>
 
+<!-- === Day Events Panel (v14.75 月历单日事件>3 时点日期弹出) === -->
+<div class="modal-overlay hidden" id="dayEventsOverlay">
+  <div class="modal" style="max-width:480px">
+    <div class="dev-head">
+      <h2 id="devTitle">当日事件</h2>
+      <span class="dev-date" id="devDateLabel"></span>
+    </div>
+    <div class="dev-list" id="devList"></div>
+    <div class="dev-footer">
+      <button class="btn btn-secondary" id="btnDevClose">关闭</button>
+      <button class="btn btn-primary" id="btnDevAdd">➕ 新建事件</button>
+    </div>
+  </div>
+</div>
+
 <!-- === Plan Modal (add/edit) === -->
 <div class="modal-overlay hidden" id="planOverlay">
   <div class="modal" style="max-width:420px">
@@ -2137,7 +2180,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.74</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.75</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2188,7 +2231,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.74';
+const APP_VERSION = 'v14.75';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -3078,13 +3121,17 @@ function renderCalendar() {
 
     const visible = chips.slice(0, MAX_CHIPS).join('');
     const moreCount = chips.length - MAX_CHIPS;
-    const moreHtml = moreCount > 0 ? `<div class="cal-day-more">+${moreCount}</div>` : '';
+    const hasMore = moreCount > 0;
+    const moreHtml = hasMore ? `<div class="cal-day-more" title="点击查看全部 ${chips.length} 项事件">+${moreCount}</div>` : '';
     const checkinHtml = nCheckin > 0 ? `<div class="cal-checkin-badge">${nCheckin}</div>` : '';
 
     let cls = 'cal-day';
     if (isToday) cls += ' today';
+    if (hasMore) cls += ' has-more';
+    // v14.75: 事件>3 的日期点开「当日事件」面板（可查看被折叠事件 + 新建），否则维持原本点日期直接新建
+    const dayClick = hasMore ? `openDayEvents('${dateStr}')` : `openEventModal('${dateStr}')`;
 
-    grid.innerHTML += `<div class="${cls}" data-date="${dateStr}" onclick="openEventModal('${dateStr}')">
+    grid.innerHTML += `<div class="${cls}" data-date="${dateStr}" title="${hasMore ? '点击查看全部事件' : '点击新建事件'}" onclick="${dayClick}">
       <div class="cal-day-head"><span class="cal-day-num">${d}</span>${moreHtml}</div>
       <div class="cal-day-events">${visible}</div>${checkinHtml}
     </div>`;
@@ -3149,6 +3196,52 @@ function openEventModal(dateStr, eventObj) {
   refreshEmCatHint();
 }
 window.openEventModal = openEventModal;
+
+// ===== v14.75 当日事件面板（月历单日事件>3 时点日期弹出） =====
+let _dayEventsDate = null;
+function openDayEvents(dateStr) {
+  closeEventMenu();
+  _dayEventsDate = dateStr;
+  const d = new Date(dateStr + 'T00:00:00');
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+  $('#devTitle').textContent = `${d.getMonth() + 1}月${d.getDate()}日 · 当日事件`;
+  $('#devDateLabel').textContent = `周${weekdays[d.getDay()]} · 共 ${eventsCoveringDate(dateStr).length} 项`;
+  renderDayEventsList();
+  $('#dayEventsOverlay').classList.remove('hidden');
+}
+function closeDayEvents() { $('#dayEventsOverlay').classList.add('hidden'); _dayEventsDate = null; }
+function renderDayEventsList() {
+  const list = $('#devList');
+  if (!list || !_dayEventsDate) return;
+  const rows = eventsCoveringDate(_dayEventsDate);
+  if (!rows.length) { list.innerHTML = '<div class="dev-empty">当日暂无事件</div>'; return; }
+  list.innerHTML = rows.map(({ ev, isStart, isEnd, isMulti }) => {
+    const catCls = (ev.cat === '旅游' || ev.cat === '竞体' || ev.cat === '运动' || ev.cat === '医美' || ev.cat === '其他') ? ' cat-' + ev.cat : '';
+    const time = isMulti && !isStart ? (isEnd ? '结束' : '跨天') : (ev.time || '');
+    const title = isMulti && !isStart && !isEnd ? (ev.title + '（进行中）') : ev.title;
+    return `<div class="dev-item${catCls}" data-id="${ev.id}" title="点击编辑此事件">
+      <span class="dev-time">${escapeHtml(time)}</span>
+      <span class="dev-title">${escapeHtml(title)}</span>
+      <span class="dev-cat">${escapeHtml(ev.cat || '其他')}</span>
+      <span class="dev-edit">✏️</span>
+    </div>`;
+  }).join('');
+}
+window.openDayEvents = openDayEvents;
+$('#btnDevClose').addEventListener('click', closeDayEvents);
+$('#dayEventsOverlay').addEventListener('click', e => { if (e.target === $('#dayEventsOverlay')) closeDayEvents(); });
+$('#btnDevAdd').addEventListener('click', () => {
+  const date = _dayEventsDate;
+  closeDayEvents();
+  if (date) openEventModal(date); // 预填该日期新建
+});
+$('#devList').addEventListener('click', e => {
+  const item = e.target.closest('.dev-item');
+  if (!item) return;
+  const ev = state.events.find(x => x.id === item.dataset.id);
+  closeDayEvents();
+  if (ev) openEventModal(ev.date, ev); // 带入已有对象进入编辑
+});
 
 // v14.39: 事件分类关键字识别（标题 → 推测 cat）
 const EVENT_CAT_KEYWORDS = {
