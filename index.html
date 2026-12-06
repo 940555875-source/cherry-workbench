@@ -219,6 +219,9 @@ body{
 .rd-bar-dot{width:8px;height:8px;border-radius:50%;background:var(--sage-500);flex-shrink:0}
 .rd-bar.warn .rd-bar-dot{background:var(--orange-400)}
 .rd-bar.err .rd-bar-dot{background:var(--pink-400)}
+.rd-bar.stale{background:rgba(192,135,59,.10);border-color:rgba(192,135,59,.28)}
+.rd-bar.stale .rd-bar-dot{background:var(--orange-400)}
+.rd-bar.stale .rd-bar-time{color:var(--orange-500,#C0873B);font-weight:600}
 .rd-bar-time{color:var(--gray-500);font-variant-numeric:tabular-nums}
 .rd-reload{padding:5px 12px;border-radius:8px;border:1px solid var(--gray-300);background:var(--surface);font-size:12px;color:var(--gray-700);cursor:pointer;font-family:inherit;transition:all .2s;white-space:nowrap}
 .rd-reload:hover{border-color:var(--blue-300);color:var(--blue-500);background:var(--blue-50)}
@@ -1529,7 +1532,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.75</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.76</div>
     </div>
   </aside>
 
@@ -2180,7 +2183,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.75</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.76</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2231,7 +2234,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.75';
+const APP_VERSION = 'v14.76';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -6516,6 +6519,13 @@ function rdSyncedLabel(iso) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+// v14.76: 快照超过 36h 视为陈旧（每天 8 点同步，隔天晚上就算旧），用于状态栏高亮提示
+function rdIsStale(iso) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  return Date.now() - d.getTime() > 36 * 3600 * 1000;
+}
 
 // ---------- v14.71 辅助：阅读统计格式 ----------
 function rdHours(sec) {
@@ -6744,7 +6754,7 @@ function rdJoinMaps(snap) {
 function rdStatus(kind, text, timeText) {
   const bar = $('#rdStatusBar');
   if (!bar) return;
-  bar.className = 'rd-bar' + (kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : '');
+  bar.className = 'rd-bar' + (kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : kind === 'stale' ? ' stale' : '');
   $('#rdStatusText').textContent = text;
   $('#rdSyncTime').textContent = timeText || '';
 }
@@ -6814,7 +6824,12 @@ async function rdFetch(force) {
     _rd.loadedAt = Date.now();
     _rd.loading = false; if (btn) btn.disabled = false;
     rdApplyAutoCheckin(_rd.snapshot);
-    rdStatus('', '已同步', '更新于 ' + rdSyncedLabel(_rd.snapshot.syncedAt || data.updated_at));
+    const syncedIso = _rd.snapshot.syncedAt || data.updated_at;
+    if (rdIsStale(syncedIso)) {
+      rdStatus('stale', '⚠ 数据较旧', '更新于 ' + rdSyncedLabel(syncedIso) + '（超过1天未刷新）');
+    } else {
+      rdStatus('', '已同步', '更新于 ' + rdSyncedLabel(syncedIso));
+    }
     rdRender();
     rdMyNotesLoad().then(rdRender).catch(() => {});
   } catch (e) {
