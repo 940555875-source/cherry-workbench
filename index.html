@@ -1542,7 +1542,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.77</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.78</div>
     </div>
   </aside>
 
@@ -2197,7 +2197,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.77</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.78</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2248,7 +2248,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.77';
+const APP_VERSION = 'v14.78';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -6498,6 +6498,8 @@ ALTER TABLE public.reading DISABLE ROW LEVEL SECURITY;
 NOTIFY pgrst, 'reload schema';`;
 
 function rdEsc(s) { return escapeHtml(s == null ? '' : String(s)); }
+// escapeHtml 不转义双引号，写进 HTML 属性会截断；属性一律用 rdAttr（v14.78）
+function rdAttr(s) { return rdEsc(s == null ? '' : String(s)).replace(/"/g, '&quot;'); }
 function rdSafeUrl(u) {
   const s = String(u || '');
   return /^https?:\/\//i.test(s) ? rdEsc(s) : '';
@@ -7146,7 +7148,7 @@ function rdNoteBookListRender(q) {
   box.innerHTML = none + (hit.length
     ? hit.map(b => {
         const label = b.title + (b.author ? ' · ' + b.author : '');
-        return `<button type="button" class="rdn-bookopt" data-bookid="${rdEsc(b.bookId)}" data-label="${rdEsc(label)}">${rdEsc(b.title)}${b.author ? ` <small>· ${rdEsc(b.author)}</small>` : ''}</button>`;
+        return `<button type="button" class="rdn-bookopt" data-bookid="${rdAttr(b.bookId)}" data-label="${rdAttr(label)}">${rdEsc(b.title)}${b.author ? ` <small>· ${rdEsc(b.author)}</small>` : ''}</button>`;
       }).join('')
     : '<div class="rdn-bookempty">没有匹配的书籍，换个关键词试试</div>');
   box.classList.remove('hidden');
@@ -7325,9 +7327,23 @@ function rdFallbackCopy(text, done) {
     });
     // v14.77：中文输入法预编辑（composition）期间绝不重建 DOM，否则拼音未上屏就把 input 销毁，表现为「打不出中文」
     let _rdComposing = false;
+    let _rdComposeTimer = null;
     const _rdSearchKey = id => ({ rdShelfSearch: 'shelfQuery', rdKBSearch: 'kbQuery', rdMyNoteSearch: 'myNoteQuery' })[id];
-    content.addEventListener('compositionstart', () => { _rdComposing = true; });
+    content.addEventListener('compositionstart', () => {
+      _rdComposing = true;
+      clearTimeout(_rdComposeTimer);
+      // 兜底：若切换页面/销毁节点导致 compositionend 丢失，6s 后强制解锁，避免搜索框从此失灵
+      _rdComposeTimer = setTimeout(() => {
+        if (!_rdComposing) return;
+        _rdComposing = false;
+        const el = document.activeElement;
+        const key = el && _rdSearchKey(el.id);
+        if (key) { _rd[key] = el.value; rdRender(); }
+      }, 6000);
+    });
+    content.addEventListener('focusin', e => { if (_rdSearchKey(e.target.id)) { _rdComposing = false; clearTimeout(_rdComposeTimer); } });
     content.addEventListener('compositionend', e => {
+      clearTimeout(_rdComposeTimer);
       _rdComposing = false;
       const key = _rdSearchKey(e.target.id);
       if (!key) return;
@@ -7386,11 +7402,13 @@ function rdFallbackCopy(text, done) {
       bsi.addEventListener('blur', () => {
         setTimeout(() => {
           const q = bsi.value.trim();
-          if (!q) return;
+          const hid = $('#rdNoteBook');
+          if (!q) { if (hid) hid.value = ''; return; } // 清空输入框 = 取消关联，避免显示与保存不一致
           const books = ((_rd.snapshot || {}).shelf || {}).books || [];
           const hit = books.find(b => b.title === q || (b.title + (b.author ? ' · ' + b.author : '')) === q);
-          const hid = $('#rdNoteBook');
-          if (hit && hid) { hid.value = hit.bookId; bsi.value = hit.title + (hit.author ? ' · ' + hit.author : ''); }
+          if (hit && hid) { hid.value = hit.bookId; bsi.value = hit.title + (hit.author ? ' · ' + hit.author : ''); return; }
+          // 输入了筛选词但没点选具体书籍：回退显示为当前实际关联的书籍，防止「看到的书」≠ 保存的 bookId
+          bsi.value = rdNoteBookLabelById(hid ? hid.value : '');
         }, 150);
       });
     }
