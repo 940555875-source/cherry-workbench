@@ -224,6 +224,10 @@ body{
 .rd-bar.stale .rd-bar-time{color:var(--orange-500,#C0873B);font-weight:600}
 .rd-bar-time{color:var(--gray-500);font-variant-numeric:tabular-nums}
 .rd-reload{padding:5px 12px;border-radius:8px;border:1px solid var(--gray-300);background:var(--surface);font-size:12px;color:var(--gray-700);cursor:pointer;font-family:inherit;transition:all .2s;white-space:nowrap}
+.rd-reload:hover{border-color:#8FB48C;color:#3E5C46;background:#F4F8F1}
+.rd-live{border-color:#B7D3B0;background:#F4F8F1;color:#3E5C46;font-weight:600}
+.rd-live:hover{background:#E8F1E3}
+.rd-reload:disabled{opacity:.65;cursor:default}
 .rd-reload:hover{border-color:var(--blue-300);color:var(--blue-500);background:var(--blue-50)}
 .rd-reload:disabled{opacity:.5;cursor:default}
 
@@ -1542,7 +1546,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.78</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.79</div>
     </div>
   </aside>
 
@@ -1758,7 +1762,10 @@ a.rd-note-book:hover{color:var(--blue-500)}
               <span id="rdStatusText">正在读取云端数据…</span>
               <span class="rd-bar-time" id="rdSyncTime"></span>
             </div>
-            <button class="rd-reload" id="rdReload">↻ 重新读取</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+              <button class="rd-reload" id="rdReload" title="仅刷新云端快照">↻ 重新读取</button>
+              <button class="rd-reload rd-live" id="rdLiveSync" title="从微信读书实时拉取最新数据并更新云端">⚡ 实时同步</button>
+            </div>
           </div>
           <div id="rdContent" style="margin-top:18px"></div>
         </div>
@@ -2197,7 +2204,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.78</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.79</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2248,7 +2255,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.78';
+const APP_VERSION = 'v14.79';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -7267,6 +7274,45 @@ function rdRender() {
     rdMyNotesHTML(snap) + rdStatsHTML(snap);
 }
 
+// v14.79 实时同步：调用云端 Edge Function 拉取微信读书最新数据并写回 Supabase，再刷新页面快照
+async function rdLiveSync() {
+  const btn = $('#rdLiveSync');
+  if (!btn || btn.disabled) return;
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(LS_KEYS.config) || '{}'); } catch (_) {}
+  const url = normalizeSupabaseUrl(cfg.url);
+  if (!url || !cfg.key) { rdStatus('err', '未配置云端', '请先在「设置」填写 Supabase URL 与 anon key'); return; }
+  const oldText = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ 拉取中…';
+  rdStatus('', '正在从微信读书实时拉取…', '通常需要 10~30 秒');
+  try {
+    const opts = {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.key}`, apikey: cfg.key, 'Content-Type': 'application/json' },
+      body: '{}',
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      opts.signal = AbortSignal.timeout(120000);
+    }
+    const res = await fetch(`${url}/functions/v1/reading-sync`, opts);
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data.ok) {
+      const msg = String(data.error || '');
+      if (res.status === 404 || /not found|function/i.test(msg)) throw new Error('实时同步函数未部署：请在 Supabase 部署 reading-sync');
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    await rdFetch(true);
+    rdStatus('', '已实时更新', `更新于 ${rdSyncedLabel(data.syncedAt)} · 用时 ${Math.round((data.elapsedMs || 0) / 1000)}s`);
+    btn.textContent = '✓ 已更新';
+  } catch (e) {
+    rdStatus('err', '实时同步失败', String(e.message || e).slice(0, 90));
+    btn.textContent = '⚠ 失败';
+  } finally {
+    setTimeout(() => { if (btn) { btn.disabled = false; btn.textContent = oldText; } }, 2200);
+  }
+}
+
 function renderReadingPage() { rdFetch(false); }
 
 function rdFallbackCopy(text, done) {
@@ -7373,6 +7419,8 @@ function rdFallbackCopy(text, done) {
   });
   const btn = $('#rdReload');
   if (btn) btn.addEventListener('click', () => rdFetch(true));
+  const liveBtn = $('#rdLiveSync');
+  if (liveBtn) liveBtn.addEventListener('click', () => rdLiveSync());
   const mainEl = document.querySelector('.main');
   if (mainEl) mainEl.addEventListener('scroll', rdSyncNavActive, { passive: true });
 
