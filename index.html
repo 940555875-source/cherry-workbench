@@ -426,6 +426,16 @@ a.rd-note-book:hover{color:var(--blue-500)}
 .rdn-field select,.rdn-field textarea{width:100%;border:1.5px solid var(--gray-200);border-radius:var(--radius-xs);padding:10px 12px;font-size:13px;outline:none;font-family:inherit;background:var(--gray-50);color:var(--gray-900);box-sizing:border-box;transition:border-color .2s}
 .rdn-field select:focus,.rdn-field textarea:focus{border-color:var(--blue-300);background:var(--surface)}
 .rdn-field textarea{min-height:130px;resize:vertical;line-height:1.7}
+/* v14.77 关联书籍可搜索选择器 */
+.rdn-bookpick{position:relative}
+.rdn-booksearch{width:100%;border:1.5px solid var(--gray-200);border-radius:var(--radius-xs);padding:10px 12px;font-size:13px;outline:none;font-family:inherit;background:var(--gray-50);color:var(--gray-900);box-sizing:border-box;transition:border-color .2s}
+.rdn-booksearch:focus{border-color:var(--blue-300);background:var(--surface)}
+.rdn-booklist{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:230px;overflow-y:auto;background:var(--surface);border:1px solid var(--gray-200);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px}
+.rdn-booklist.hidden{display:none}
+.rdn-bookopt{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:7px;font-size:12px;color:var(--gray-700);cursor:pointer;font-family:inherit;line-height:1.45}
+.rdn-bookopt:hover,.rdn-bookopt:focus{background:#F4F8F1;color:#3E5C46;outline:none}
+.rdn-bookopt small{color:var(--gray-400)}
+.rdn-bookempty{padding:10px;color:var(--gray-400);font-size:12px}
 .rdn-upload{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:9px;border:1.5px dashed var(--gray-300);background:var(--gray-50);font-size:12px;color:var(--gray-600);cursor:pointer;font-family:inherit;transition:all .2s}
 .rdn-upload:hover{border-color:#8FB48C;color:#3E5C46;background:#F4F8F1}
 .rdn-prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:9px;margin-top:11px}
@@ -1532,7 +1542,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.76</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.77</div>
     </div>
   </aside>
 
@@ -1787,8 +1797,12 @@ a.rd-note-book:hover{color:var(--blue-500)}
   <div class="modal rdn-modal" style="max-width:480px">
     <h2 id="rdNoteModalTitle">📝 写读书笔记</h2>
     <div class="rdn-field">
-      <label>关联书籍</label>
-      <select id="rdNoteBook"></select>
+      <label>关联书籍（可搜索）</label>
+      <div class="rdn-bookpick">
+        <input id="rdNoteBookSearch" class="rdn-booksearch" type="text" placeholder="输入书名/作者筛选，留空则不关联" autocomplete="off">
+        <input type="hidden" id="rdNoteBook" value="">
+        <div id="rdNoteBookList" class="rdn-booklist hidden"></div>
+      </div>
     </div>
     <div class="rdn-field">
       <label>笔记内容</label>
@@ -2183,7 +2197,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.76</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.77</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2234,7 +2248,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.76';
+const APP_VERSION = 'v14.77';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -7112,16 +7126,30 @@ function rdMyNotesHTML(snap) {
   </div>`;
 }
 
-// ----- 笔记编辑弹窗 -----
-function rdNoteBookOptions(sel) {
+// ----- 笔记编辑弹窗：关联书籍可搜索选择器（v14.77） -----
+function rdNoteBookLabelById(id) {
+  if (!id) return '';
   const books = ((_rd.snapshot || {}).shelf || {}).books || [];
-  let opts = '<option value="">（不关联书籍）</option>';
-  opts += books.map(b => `<option value="${rdEsc(b.bookId)}">${rdEsc(b.title)}${b.author ? ' · ' + rdEsc(b.author) : ''}</option>`).join('');
-  if (sel && !books.some(b => b.bookId === sel)) {
-    const n = (_rd.myNotes || []).find(x => x.bookId === sel);
-    opts += `<option value="${rdEsc(sel)}">${rdEsc(n ? n.bookTitle : '原书籍')}</option>`;
-  }
-  return opts;
+  const b = books.find(x => x.bookId === id);
+  if (b) return b.title + (b.author ? ' · ' + b.author : '');
+  const n = (_rd.myNotes || []).find(x => x.bookId === id);
+  return n ? (n.bookTitle || '原书籍') : id;
+}
+function rdNoteBookListRender(q) {
+  const box = $('#rdNoteBookList'); if (!box) return;
+  const k = String(q || '').trim().toLowerCase();
+  const books = ((_rd.snapshot || {}).shelf || {}).books || [];
+  const hit = books.filter(b => !k ||
+    String(b.title || '').toLowerCase().includes(k) ||
+    String(b.author || '').toLowerCase().includes(k)).slice(0, 60);
+  const none = '<button type="button" class="rdn-bookopt" data-bookid="" data-label="">（不关联书籍）</button>';
+  box.innerHTML = none + (hit.length
+    ? hit.map(b => {
+        const label = b.title + (b.author ? ' · ' + b.author : '');
+        return `<button type="button" class="rdn-bookopt" data-bookid="${rdEsc(b.bookId)}" data-label="${rdEsc(label)}">${rdEsc(b.title)}${b.author ? ` <small>· ${rdEsc(b.author)}</small>` : ''}</button>`;
+      }).join('')
+    : '<div class="rdn-bookempty">没有匹配的书籍，换个关键词试试</div>');
+  box.classList.remove('hidden');
 }
 
 function rdNoteModalOpen(note) {
@@ -7132,7 +7160,9 @@ function rdNoteModalOpen(note) {
     : { id: '', bookId: '', bookTitle: '', bookCover: '', content: '', images: [], createdAt: '' };
   const ov = $('#rdNoteOverlay'); if (!ov) return;
   const ti = $('#rdNoteModalTitle'); if (ti) ti.textContent = note ? '✏️ 编辑读书笔记' : '📝 写读书笔记';
-  const bs = $('#rdNoteBook'); if (bs) { bs.innerHTML = rdNoteBookOptions(_rd.noteDraft.bookId); bs.value = _rd.noteDraft.bookId; }
+  const bs = $('#rdNoteBook'); if (bs) bs.value = _rd.noteDraft.bookId;
+  const bsi = $('#rdNoteBookSearch'); if (bsi) bsi.value = rdNoteBookLabelById(_rd.noteDraft.bookId);
+  const bl = $('#rdNoteBookList'); if (bl) bl.classList.add('hidden');
   const ta = $('#rdNoteText'); if (ta) ta.value = _rd.noteDraft.content;
   const fi = $('#rdNoteFile'); if (fi) fi.value = '';
   const hint = $('#rdNoteHint'); if (hint) hint.textContent = '';
@@ -7293,17 +7323,33 @@ function rdFallbackCopy(text, done) {
         return;
       }
     });
+    // v14.77：中文输入法预编辑（composition）期间绝不重建 DOM，否则拼音未上屏就把 input 销毁，表现为「打不出中文」
+    let _rdComposing = false;
+    const _rdSearchKey = id => ({ rdShelfSearch: 'shelfQuery', rdKBSearch: 'kbQuery', rdMyNoteSearch: 'myNoteQuery' })[id];
+    content.addEventListener('compositionstart', () => { _rdComposing = true; });
+    content.addEventListener('compositionend', e => {
+      _rdComposing = false;
+      const key = _rdSearchKey(e.target.id);
+      if (!key) return;
+      _rd[key] = e.target.value;
+      if (e.target.id === 'rdShelfSearch') _rd.shelfLimit = 24;
+      else if (e.target.id === 'rdKBSearch') _rd.kbLimit = 12;
+      const val = e.target.value;
+      rdRender();
+      const next = $('#' + e.target.id);
+      if (next) { next.focus(); try { next.setSelectionRange(val.length, val.length); } catch (_) {} }
+    });
     content.addEventListener('input', e => {
-      const map = { rdShelfSearch: 'shelfQuery', rdKBSearch: 'kbQuery', rdMyNoteSearch: 'myNoteQuery' };
-      if (map[e.target.id]) {
-        _rd[map[e.target.id]] = e.target.value;
-        if (e.target.id === 'rdShelfSearch') _rd.shelfLimit = 24;
-        else if (e.target.id === 'rdKBSearch') _rd.kbLimit = 12;
-        const pos = e.target.selectionStart;
-        rdRender();
-        const next = $('#' + e.target.id);
-        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
-      }
+      const key = _rdSearchKey(e.target.id);
+      if (!key) return;
+      _rd[key] = e.target.value;
+      if (e.target.id === 'rdShelfSearch') _rd.shelfLimit = 24;
+      else if (e.target.id === 'rdKBSearch') _rd.kbLimit = 12;
+      if (_rdComposing || e.isComposing || e.keyCode === 229) return;
+      const pos = e.target.selectionStart;
+      rdRender();
+      const next = $('#' + e.target.id);
+      if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
     });
   }
   content.addEventListener('change', e => {
@@ -7318,12 +7364,36 @@ function rdFallbackCopy(text, done) {
   const noteOv = $('#rdNoteOverlay');
   if (noteOv) {
     noteOv.addEventListener('click', e => {
+      const bl0 = $('#rdNoteBookList');
+      if (bl0 && !e.target.closest('.rdn-bookpick')) bl0.classList.add('hidden');
       if (e.target === noteOv) { rdNoteModalClose(); return; }
+      const opt = e.target.closest('[data-bookid]');
+      if (opt) {
+        const hid = $('#rdNoteBook'); if (hid) hid.value = opt.dataset.bookid || '';
+        const bsi0 = $('#rdNoteBookSearch'); if (bsi0) bsi0.value = opt.dataset.label || '';
+        if (bl0) bl0.classList.add('hidden');
+        return;
+      }
       const rm = e.target.closest('[data-rdnrm]');
       if (rm && _rd.noteDraft) { _rd.noteDraft.images.splice(Number(rm.dataset.rdnrm), 1); rdNoteDraftRender(); return; }
       if (e.target.closest('#rdNoteCancel')) { rdNoteModalClose(); return; }
       if (e.target.closest('#rdNoteSave')) { rdNoteSave(); return; }
     });
+    const bsi = $('#rdNoteBookSearch');
+    if (bsi) {
+      bsi.addEventListener('focus', () => rdNoteBookListRender(''));
+      bsi.addEventListener('input', () => rdNoteBookListRender(bsi.value));
+      bsi.addEventListener('blur', () => {
+        setTimeout(() => {
+          const q = bsi.value.trim();
+          if (!q) return;
+          const books = ((_rd.snapshot || {}).shelf || {}).books || [];
+          const hit = books.find(b => b.title === q || (b.title + (b.author ? ' · ' + b.author : '')) === q);
+          const hid = $('#rdNoteBook');
+          if (hit && hid) { hid.value = hit.bookId; bsi.value = hit.title + (hit.author ? ' · ' + hit.author : ''); }
+        }, 150);
+      });
+    }
     const fileEl = $('#rdNoteFile');
     if (fileEl) fileEl.addEventListener('change', e => { rdNoteAddFiles(e.target.files); e.target.value = ''; });
   }
