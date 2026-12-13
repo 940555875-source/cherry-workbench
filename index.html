@@ -440,6 +440,23 @@ a.rd-note-book:hover{color:var(--blue-500)}
 .rdn-bookopt:hover,.rdn-bookopt:focus{background:#F4F8F1;color:#3E5C46;outline:none}
 .rdn-bookopt small{color:var(--gray-400)}
 .rdn-bookempty{padding:10px;color:var(--gray-400);font-size:12px}
+/* v14.83 辅助写作：目录/划线/想法 */
+.rdn-assist{margin-top:13px;padding:11px 12px;background:linear-gradient(135deg,#F3F7F0,#F7F5F0);border:1px solid var(--gray-200);border-radius:10px}
+.rdn-assist-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.rdn-assist-title{font-size:12.5px;font-weight:700;color:var(--gray-700)}
+.rdn-assist-tip{font-size:10.5px;color:var(--gray-400)}
+.rdn-assist-opts{display:flex;flex-wrap:wrap;gap:7px}
+.rdn-assist-opt{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1.5px solid var(--gray-200);border-radius:8px;background:var(--surface);font-size:12px;color:var(--gray-700);cursor:pointer;user-select:none;transition:all .15s;font-family:inherit}
+.rdn-assist-opt:hover{border-color:var(--blue-300)}
+.rdn-assist-opt.on{background:#EAF2E6;border-color:#8FB98A;color:#3E5C46}
+.rdn-assist-opt:disabled{opacity:.45;cursor:not-allowed}
+.rdn-assist-opt input{margin:0;accent-color:#6EA469;cursor:pointer}
+.rdn-assist-opt b{font-size:10px;color:var(--gray-400);font-weight:600}
+.rdn-assist-opt.on b{color:#587E52}
+.rdn-assist-btn{margin-top:9px;width:100%;padding:7px 0;border:none;border-radius:8px;background:#6EA469;color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s}
+.rdn-assist-btn:hover:not(:disabled){background:#5D9259}
+.rdn-assist-btn:disabled{background:#C9D6C4;color:#F5F8F3;cursor:not-allowed}
+.rdn-assist-empty{font-size:11px;color:var(--gray-400);line-height:1.6}
 .rdn-upload{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:9px;border:1.5px dashed var(--gray-300);background:var(--gray-50);font-size:12px;color:var(--gray-600);cursor:pointer;font-family:inherit;transition:all .2s}
 .rdn-upload:hover{border-color:#8FB48C;color:#3E5C46;background:#F4F8F1}
 .rdn-prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:9px;margin-top:11px}
@@ -1547,7 +1564,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.82</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.83</div>
     </div>
   </aside>
 
@@ -1811,6 +1828,14 @@ a.rd-note-book:hover{color:var(--blue-500)}
         <input type="hidden" id="rdNoteBook" value="">
         <div id="rdNoteBookList" class="rdn-booklist hidden"></div>
       </div>
+    </div>
+    <div class="rdn-assist hidden" id="rdNoteAssist">
+      <div class="rdn-assist-hd">
+        <span class="rdn-assist-title">✨ 辅助写作</span>
+        <span class="rdn-assist-tip">从微信读书同步内容，勾选后插入到笔记</span>
+      </div>
+      <div class="rdn-assist-opts" id="rdNoteAssistOpts"></div>
+      <button type="button" class="rdn-assist-btn" id="rdNoteAssistInsert">⬇ 插入选中内容到笔记</button>
     </div>
     <div class="rdn-field">
       <label>笔记内容</label>
@@ -2205,7 +2230,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.82</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.83</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2256,7 +2281,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.82';
+const APP_VERSION = 'v14.83';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -7180,6 +7205,9 @@ function rdNoteModalOpen(note) {
   const bsi = $('#rdNoteBookSearch'); if (bsi) bsi.value = rdNoteBookLabelById(_rd.noteDraft.bookId);
   const bl = $('#rdNoteBookList'); if (bl) bl.classList.add('hidden');
   const ta = $('#rdNoteText'); if (ta) ta.value = _rd.noteDraft.content;
+  // v14.83: 辅助写作勾选状态（编辑已有笔记时默认不勾选）
+  _rd.noteDraft.assist = { chapters: false, marks: false, reviews: false };
+  rdAssistRender();
   const fi = $('#rdNoteFile'); if (fi) fi.value = '';
   const hint = $('#rdNoteHint'); if (hint) hint.textContent = '';
   rdNoteDraftRender();
@@ -7191,6 +7219,75 @@ function rdNoteDraftRender() {
   const box = $('#rdNotePrev'); if (!box || !_rd.noteDraft) return;
   box.innerHTML = _rd.noteDraft.images.map((s, i) =>
     `<div class="rdn-prev-item"><img src="${rdEsc(s)}" alt=""><button class="rdn-prev-x" data-rdnrm="${i}" title="移除">✕</button></div>`).join('');
+}
+
+// ----- v14.83 辅助写作：按当前关联书籍聚合目录/划线/想法 -----
+// 数据源：快照 snap.notes（微信读书只读，含 type=mark 划线 / type=review 想法 + chapterTitle）
+function rdAssistData(bookId) {
+  const all = ((_rd.snapshot || {}).notes || []).filter(n => n.bookId === bookId);
+  // 目录 = 该书所有笔记出现过的章节标题，去重保序
+  const chapters = [];
+  const seen = new Set();
+  all.forEach(n => {
+    const c = String(n.chapterTitle || '').trim();
+    if (c && !seen.has(c)) { seen.add(c); chapters.push(c); }
+  });
+  const marks = all.filter(n => n.type === 'mark' && String(n.quote || '').trim())
+    .map(n => String(n.quote).trim());
+  const reviews = all.filter(n => n.type === 'review' && String(n.content || '').trim())
+    .map(n => ({ text: String(n.content).trim(), quote: String(n.quote || '').trim(), chapter: String(n.chapterTitle || '').trim() }));
+  return { chapters, marks, reviews, total: all.length };
+}
+function rdAssistRender() {
+  const box = $('#rdNoteAssist'), opts = $('#rdNoteAssistOpts'), btn = $('#rdNoteAssistInsert');
+  if (!box || !opts) return;
+  const bookId = ($('#rdNoteBook') || {}).value || '';
+  if (!bookId) { box.classList.add('hidden'); return; }
+  const d = rdAssistData(bookId);
+  if (!d.total) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const prev = _rd.noteDraft && _rd.noteDraft.assist || {};
+  const item = (key, label, n) => {
+    const dis = n === 0 ? ' disabled' : '';
+    const on = !!prev[key] && n > 0;
+    return `<label class="rdn-assist-opt${on ? ' on' : ''}"><input type="checkbox" data-rdassist="${key}"${on ? ' checked' : ''}${dis}><span>${label}</span><b>${n}</b></label>`;
+  };
+  opts.innerHTML =
+    item('chapters', '📑 目录', d.chapters.length) +
+    item('marks', '✏️ 划线', d.marks.length) +
+    item('reviews', '💭 想法', d.reviews.length);
+  if (btn) btn.disabled = !(prev.chapters || prev.marks || prev.reviews) ||
+    !(d.chapters.length || d.marks.length || d.reviews.length);
+}
+function rdAssistInsert() {
+  const d = _rd.noteDraft;
+  if (!d) return;
+  const bookId = ($('#rdNoteBook') || {}).value || '';
+  const a = rdAssistData(bookId);
+  const sel = d.assist || {};
+  if (!sel.chapters && !sel.marks && !sel.reviews) return;
+  const bookTitle = rdNoteBookLabelById(bookId) || '本书';
+  const parts = [`—— 来自《${bookTitle}》的同步内容 ——`];
+  if (sel.chapters && a.chapters.length) {
+    parts.push('【章节目录】\n' + a.chapters.map((c, i) => `${i + 1}. ${c}`).join('\n'));
+  }
+  if (sel.marks && a.marks.length) {
+    parts.push('【划线原文】\n' + a.marks.map(m => '· ' + m).join('\n'));
+  }
+  if (sel.reviews && a.reviews.length) {
+    parts.push('【我的想法】\n' + a.reviews.map(r =>
+      '· ' + (r.chapter ? `（${r.chapter}）` : '') + r.text + (r.quote ? `\n  原文：「${r.quote}」` : '')
+    ).join('\n'));
+  }
+  const block = parts.join('\n\n');
+  const ta = $('#rdNoteText');
+  if (ta) {
+    const cur = ta.value.replace(/\s+$/, '');
+    ta.value = (cur ? cur + '\n\n' : '') + block + '\n';
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  rdNoteSaveHint('已插入选中内容，可继续编辑调整');
 }
 
 async function rdNoteAddFiles(fileList) {
@@ -7455,8 +7552,23 @@ function rdFallbackCopy(text, done) {
         const hid = $('#rdNoteBook'); if (hid) hid.value = opt.dataset.bookid || '';
         const bsi0 = $('#rdNoteBookSearch'); if (bsi0) bsi0.value = opt.dataset.label || '';
         if (bl0) bl0.classList.add('hidden');
+        if (_rd.noteDraft) { _rd.noteDraft.assist = { chapters: false, marks: false, reviews: false }; }
+        rdAssistRender();
         return;
       }
+      // v14.83 辅助写作：勾选切换 + 插入
+      const asChk = e.target.closest('[data-rdassist]');
+      if (asChk) {
+        if (!_rd.noteDraft) return;
+        if (!_rd.noteDraft.assist) _rd.noteDraft.assist = {};
+        _rd.noteDraft.assist[asChk.dataset.rdassist] = asChk.checked;
+        asChk.closest('.rdn-assist-opt').classList.toggle('on', asChk.checked);
+        const btnA = $('#rdNoteAssistInsert');
+        const a = _rd.noteDraft.assist;
+        if (btnA) btnA.disabled = !(a.chapters || a.marks || a.reviews);
+        return;
+      }
+      if (e.target.closest('#rdNoteAssistInsert')) { rdAssistInsert(); return; }
       const rm = e.target.closest('[data-rdnrm]');
       if (rm && _rd.noteDraft) { _rd.noteDraft.images.splice(Number(rm.dataset.rdnrm), 1); rdNoteDraftRender(); return; }
       if (e.target.closest('#rdNoteCancel')) { rdNoteModalClose(); return; }
@@ -7470,12 +7582,13 @@ function rdFallbackCopy(text, done) {
         setTimeout(() => {
           const q = bsi.value.trim();
           const hid = $('#rdNoteBook');
-          if (!q) { if (hid) hid.value = ''; return; } // 清空输入框 = 取消关联，避免显示与保存不一致
+          if (!q) { if (hid) hid.value = ''; rdAssistRender(); return; } // 清空输入框 = 取消关联，避免显示与保存不一致
           const books = ((_rd.snapshot || {}).shelf || {}).books || [];
           const hit = books.find(b => b.title === q || (b.title + (b.author ? ' · ' + b.author : '')) === q);
-          if (hit && hid) { hid.value = hit.bookId; bsi.value = hit.title + (hit.author ? ' · ' + hit.author : ''); return; }
+          if (hit && hid) { hid.value = hit.bookId; bsi.value = hit.title + (hit.author ? ' · ' + hit.author : ''); rdAssistRender(); return; }
           // 输入了筛选词但没点选具体书籍：回退显示为当前实际关联的书籍，防止「看到的书」≠ 保存的 bookId
           bsi.value = rdNoteBookLabelById(hid ? hid.value : '');
+          rdAssistRender();
         }, 150);
       });
     }
