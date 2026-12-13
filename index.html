@@ -1564,7 +1564,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.83</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.84</div>
     </div>
   </aside>
 
@@ -2230,7 +2230,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.83</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.84</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2281,7 +2281,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.83';
+const APP_VERSION = 'v14.84';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -4189,11 +4189,11 @@ function habitTarget(h) {
   return (Number.isFinite(t) && t > 0) ? t : 1;
 }
 
-// 当前周期内已打卡次数（支持同一天多次打卡）
+// 当前周期内已打卡次数（同一天只算 1 次，避免连点重复日期把次数刷高）
 function habitCount(h) {
   const { start, end } = periodRange(habitPeriod(h));
   const s = fmtDate(start), e = fmtDate(end);
-  return (h.dates || []).filter(d => d >= s && d <= e).length;
+  return new Set((h.dates || []).filter(d => d >= s && d <= e)).size;
 }
 
 function habitProgress(h) {
@@ -4264,7 +4264,7 @@ function renderCheckinYear() {
   }
 }
 
-// 打卡一次（当前周期内 +1；达到本周期目标次数后封顶，不再累计）
+// 打卡一次（同一天只能打卡一次；达到本周期目标次数后封顶，不再累计）
 function checkinIncrement(id) {
   const habit = state.checkins.find(h => h.id === id && !h.deleted_at);
   if (!habit) return;
@@ -4274,24 +4274,30 @@ function checkinIncrement(id) {
     showDiagToast(`「${habit.name || '该习惯'}」本${p.period}已完成 ${p.count}/${p.target} 次，达到目标啦 🎉`);
     return;
   }
+  // v14.84: 同一天只允许打卡一次，杜绝连点把同一天重复塞进 dates 导致次数虚高
+  const today = fmtDate(new Date());
   if (!habit.dates) habit.dates = [];
-  habit.dates.push(fmtDate(new Date()));
+  if (habit.dates.includes(today)) {
+    showDiagToast(`「${habit.name || '该习惯'}」今天已经打过卡啦，明天再来 💪`);
+    return;
+  }
+  habit.dates.push(today);
   updateRecord('checkins', habit.id, { dates: habit.dates });
   renderCheckinPage(); renderCalendar(); renderOverviewModules();
 }
 
-// 撤回最近一次打卡（仅当前周期内）
+// 撤回最近一次打卡（仅当前周期内；同一天的重复项一次撤干净，避免出现「撤回没变化」）
 function checkinDecrement(id) {
   const habit = state.checkins.find(h => h.id === id);
   if (!habit || !habit.dates || habit.dates.length === 0) return;
   const { start, end } = periodRange(habitPeriod(habit));
   const s = fmtDate(start), e = fmtDate(end);
+  let last = null;
   for (let i = habit.dates.length - 1; i >= 0; i--) {
-    if (habit.dates[i] >= s && habit.dates[i] <= e) {
-      habit.dates.splice(i, 1);
-      break;
-    }
+    if (habit.dates[i] >= s && habit.dates[i] <= e) { last = habit.dates[i]; break; }
   }
+  if (last === null) return;
+  habit.dates = habit.dates.filter(d => d !== last);
   updateRecord('checkins', habit.id, { dates: habit.dates });
   renderCheckinPage(); renderCalendar(); renderOverviewModules();
 }
@@ -4503,9 +4509,10 @@ function renderYearReviewHTML() {
   trips.forEach(t => { const n = budgetN(t.cost); if (n !== null) tripCost += n; });
 
   // 打卡：今年打卡总数 + 当前连续天数（取所有习惯最大值）
+  // v14.84: 按天去重统计，避免同一天重复打卡让「累计打卡」虚高
   let ckTotal = 0, bestStreak = 0;
   state.checkins.forEach(h => {
-    (h.dates || []).forEach(d => { if (d.startsWith(y)) ckTotal++; });
+    [...new Set(h.dates || [])].forEach(d => { if (d.startsWith(y)) ckTotal++; });
     bestStreak = Math.max(bestStreak, calcStreak(h.dates));
   });
 
