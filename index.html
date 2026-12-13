@@ -1564,7 +1564,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.86</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.87</div>
     </div>
   </aside>
 
@@ -2230,7 +2230,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.86</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.87</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2281,7 +2281,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.86';
+const APP_VERSION = 'v14.87';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -6842,7 +6842,9 @@ async function rdFetch(force) {
     // 主快照 + 真实章节目录行并行读取（目录独立行，实时同步不会覆盖）
     const [mainRes, chapRes] = await Promise.all([
       sb.from('reading').select('data,updated_at').eq('id', 'main').limit(1),
-      sb.from('reading').select('data').eq('id', 'chapters_v1').limit(1).catch(() => ({ data: [] })),
+      // v14.87: 构造器是 thenable（只有 .then()），没有 .catch()；必须先用
+      // Promise.resolve 包成真 Promise，否则浏览器时报 ".catch is not a function"
+      Promise.resolve(sb.from('reading').select('data').eq('id', 'chapters_v1').limit(1)).catch(() => ({ data: [] })),
     ]);
     const { data: rows, error } = mainRes;
     const data = Array.isArray(rows) ? rows[0] : null;
