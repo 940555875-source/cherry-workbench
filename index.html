@@ -1303,7 +1303,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
 }
 .checkin-toggle:hover{background:#6EA469}
 .checkin-toggle.done{background:#E7EFE3;color:#587E52}
-.checkin-toggle.done:disabled{cursor:not-allowed}
+.checkin-toggle.done:hover{background:#CFE4CA}
 .checkin-habit-del{
   width:26px;height:26px;border-radius:50%;border:none;
   background:transparent;color:var(--gray-400);cursor:pointer;
@@ -1564,7 +1564,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.84</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.85</div>
     </div>
   </aside>
 
@@ -2230,7 +2230,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.84</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.85</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2281,7 +2281,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.84';
+const APP_VERSION = 'v14.85';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -4189,11 +4189,11 @@ function habitTarget(h) {
   return (Number.isFinite(t) && t > 0) ? t : 1;
 }
 
-// 当前周期内已打卡次数（同一天只算 1 次，避免连点重复日期把次数刷高）
+// 当前周期内已打卡次数（每次点击计 1 次；达成目标后仍可继续打卡累计）
 function habitCount(h) {
   const { start, end } = periodRange(habitPeriod(h));
   const s = fmtDate(start), e = fmtDate(end);
-  return new Set((h.dates || []).filter(d => d >= s && d <= e)).size;
+  return (h.dates || []).filter(d => d >= s && d <= e).length;
 }
 
 function habitProgress(h) {
@@ -4264,40 +4264,28 @@ function renderCheckinYear() {
   }
 }
 
-// 打卡一次（同一天只能打卡一次；达到本周期目标次数后封顶，不再累计）
+// 打卡一次（每次点击 +1；即便已达成目标次数，仍可继续点击累计）
 function checkinIncrement(id) {
   const habit = state.checkins.find(h => h.id === id && !h.deleted_at);
   if (!habit) return;
-  const p = habitProgress(habit);
-  // v14.82: 已达成本周期目标后拒绝继续累计（防御所有入口：打卡页/总览/旧缓存）
-  if (p.done) {
-    showDiagToast(`「${habit.name || '该习惯'}」本${p.period}已完成 ${p.count}/${p.target} 次，达到目标啦 🎉`);
-    return;
-  }
-  // v14.84: 同一天只允许打卡一次，杜绝连点把同一天重复塞进 dates 导致次数虚高
-  const today = fmtDate(new Date());
   if (!habit.dates) habit.dates = [];
-  if (habit.dates.includes(today)) {
-    showDiagToast(`「${habit.name || '该习惯'}」今天已经打过卡啦，明天再来 💪`);
-    return;
-  }
-  habit.dates.push(today);
+  habit.dates.push(fmtDate(new Date()));
   updateRecord('checkins', habit.id, { dates: habit.dates });
   renderCheckinPage(); renderCalendar(); renderOverviewModules();
 }
 
-// 撤回最近一次打卡（仅当前周期内；同一天的重复项一次撤干净，避免出现「撤回没变化」）
+// 撤回最近一次打卡（仅当前周期内，删一条）
 function checkinDecrement(id) {
   const habit = state.checkins.find(h => h.id === id);
   if (!habit || !habit.dates || habit.dates.length === 0) return;
   const { start, end } = periodRange(habitPeriod(habit));
   const s = fmtDate(start), e = fmtDate(end);
-  let last = null;
   for (let i = habit.dates.length - 1; i >= 0; i--) {
-    if (habit.dates[i] >= s && habit.dates[i] <= e) { last = habit.dates[i]; break; }
+    if (habit.dates[i] >= s && habit.dates[i] <= e) {
+      habit.dates.splice(i, 1);
+      break;
+    }
   }
-  if (last === null) return;
-  habit.dates = habit.dates.filter(d => d !== last);
   updateRecord('checkins', habit.id, { dates: habit.dates });
   renderCheckinPage(); renderCalendar(); renderOverviewModules();
 }
@@ -4329,7 +4317,7 @@ function renderCheckinPage() {
         <span class="checkin-remaining">⏳ ${remaining}</span>
         <span class="checkin-actions">
           <button class="checkin-undo" data-id="${habit.id}" title="撤回一次"${count === 0 ? ' disabled' : ''}>−</button>
-          <button class="checkin-toggle${done ? ' done' : ''}" data-id="${habit.id}"${done ? ' disabled title="已达成目标，先撤回一次才可再打卡"' : ''}>${done ? '✓ 已达成' : '+1 打卡'}</button>
+          <button class="checkin-toggle${done ? ' done' : ''}" data-id="${habit.id}" title="${done ? '已达成目标，仍可继续累计' : '打卡一次'}">${done ? '✓ 已达成 +1' : '+1 打卡'}</button>
           <button class="checkin-habit-edit" data-id="${habit.id}" title="编辑任务">✎</button>
           <button class="checkin-habit-del" data-id="${habit.id}" title="删除">×</button>
         </span>
@@ -4437,7 +4425,7 @@ function renderOvStats() {
             <div class="ov-stat-ck-bar"><div class="ov-stat-ck-fill" style="width:${p.pct}%"></div></div>
           </div>
           <span class="ov-stat-ck-count">${p.count}/${p.target}</span>
-          <button class="ov-stat-ck-btn" data-id="${h.id}"${p.done ? ' disabled' : ''}>${p.done ? '✓' : '+1'}</button>
+          <button class="ov-stat-ck-btn" data-id="${h.id}" title="${p.done ? '已达成，仍可继续累计' : '打卡一次'}">${p.done ? '✓+' : '+1'}</button>
         </div>`;
       }).join('')
     : '<div class="ov-stat-body">还没有打卡习惯</div>';
@@ -4509,10 +4497,9 @@ function renderYearReviewHTML() {
   trips.forEach(t => { const n = budgetN(t.cost); if (n !== null) tripCost += n; });
 
   // 打卡：今年打卡总数 + 当前连续天数（取所有习惯最大值）
-  // v14.84: 按天去重统计，避免同一天重复打卡让「累计打卡」虚高
   let ckTotal = 0, bestStreak = 0;
   state.checkins.forEach(h => {
-    [...new Set(h.dates || [])].forEach(d => { if (d.startsWith(y)) ckTotal++; });
+    (h.dates || []).forEach(d => { if (d.startsWith(y)) ckTotal++; });
     bestStreak = Math.max(bestStreak, calcStreak(h.dates));
   });
 
@@ -6533,6 +6520,7 @@ const _rd = {
   // v14.72 读书笔记（用户自建，云端 reading 表独立行）
   myNotes: [], myNotesLoaded: false, myNoteQuery: '', myNoteBook: 'all',
   noteDraft: null, noteSaving: false,
+  chapters: {},                           // v14.85: 真实章节目录 { bookId: [{idx,uid,title}] }，读自 chapters_v1 行
 };
 // 仅用于在「表未创建」时一键复制，不含任何凭据，可安全内嵌
 const RD_DDL = `CREATE TABLE IF NOT EXISTS public.reading (
@@ -6851,8 +6839,16 @@ async function rdFetch(force) {
       ]);
       return;
     }
-    const { data: rows, error } = await sb.from('reading').select('data,updated_at').eq('id', 'main').limit(1);
+    // 主快照 + 真实章节目录行并行读取（目录独立行，实时同步不会覆盖）
+    const [mainRes, chapRes] = await Promise.all([
+      sb.from('reading').select('data,updated_at').eq('id', 'main').limit(1),
+      sb.from('reading').select('data').eq('id', 'chapters_v1').limit(1).catch(() => ({ data: [] })),
+    ]);
+    const { data: rows, error } = mainRes;
     const data = Array.isArray(rows) ? rows[0] : null;
+    if (chapRes && !chapRes.error && Array.isArray(chapRes.data) && chapRes.data[0] && chapRes.data[0].data) {
+      _rd.chapters = chapRes.data[0].data;
+    }
     if (error) {
       const code = error.code || '';
       const msg = String(error.message || '');
@@ -7232,18 +7228,35 @@ function rdNoteDraftRender() {
 // 数据源：快照 snap.notes（微信读书只读，含 type=mark 划线 / type=review 想法 + chapterTitle）
 function rdAssistData(bookId) {
   const all = ((_rd.snapshot || {}).notes || []).filter(n => n.bookId === bookId);
-  // 目录 = 该书所有笔记出现过的章节标题，去重保序
-  const chapters = [];
-  const seen = new Set();
-  all.forEach(n => {
-    const c = String(n.chapterTitle || '').trim();
-    if (c && !seen.has(c)) { seen.add(c); chapters.push(c); }
-  });
+  // v14.85: 优先用微信读书真实章节目录（/book/chapterinfo，带 chapterIdx 序号，与 App 一致）
+  let chapters = [];
+  let chaptersReal = false;
+  const real = (_rd.chapters || {})[bookId];
+  if (Array.isArray(real) && real.length) {
+    chapters = real
+      .slice()
+      .sort((a, b) => (a.idx || 0) - (b.idx || 0))
+      .map(c => {
+        const t = String(c.title || '').trim();
+        const idx = Number(c.idx) || 0;
+        return idx > 0 ? `第${idx}章 ${t}` : t;
+      })
+      .filter(Boolean);
+    chaptersReal = chapters.length > 0;
+  }
+  // 兜底：老快照没有目录行时，退回从笔记章节名聚合（去重保序），并标注非完整目录
+  if (!chaptersReal) {
+    const seen = new Set();
+    all.forEach(n => {
+      const c = String(n.chapterTitle || '').trim();
+      if (c && !seen.has(c)) { seen.add(c); chapters.push(c); }
+    });
+  }
   const marks = all.filter(n => n.type === 'mark' && String(n.quote || '').trim())
     .map(n => String(n.quote).trim());
   const reviews = all.filter(n => n.type === 'review' && String(n.content || '').trim())
     .map(n => ({ text: String(n.content).trim(), quote: String(n.quote || '').trim(), chapter: String(n.chapterTitle || '').trim() }));
-  return { chapters, marks, reviews, total: all.length };
+  return { chapters, chaptersReal, marks, reviews, total: all.length };
 }
 function rdAssistRender() {
   const box = $('#rdNoteAssist'), opts = $('#rdNoteAssistOpts'), btn = $('#rdNoteAssistInsert');
@@ -7251,7 +7264,7 @@ function rdAssistRender() {
   const bookId = ($('#rdNoteBook') || {}).value || '';
   if (!bookId) { box.classList.add('hidden'); return; }
   const d = rdAssistData(bookId);
-  if (!d.total) { box.classList.add('hidden'); return; }
+  if (!d.total && !d.chaptersReal) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   const prev = _rd.noteDraft && _rd.noteDraft.assist || {};
   const item = (key, label, n) => {
@@ -7276,7 +7289,10 @@ function rdAssistInsert() {
   const bookTitle = rdNoteBookLabelById(bookId) || '本书';
   const parts = [`—— 来自《${bookTitle}》的同步内容 ——`];
   if (sel.chapters && a.chapters.length) {
-    parts.push('【章节目录】\n' + a.chapters.map((c, i) => `${i + 1}. ${c}`).join('\n'));
+    const list = a.chaptersReal
+      ? a.chapters.map(c => c).join('\n')
+      : a.chapters.map((c, i) => `${i + 1}. ${c}`).join('\n');
+    parts.push('【章节目录】\n' + list);
   }
   if (sel.marks && a.marks.length) {
     parts.push('【划线原文】\n' + a.marks.map(m => '· ' + m).join('\n'));
