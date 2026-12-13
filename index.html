@@ -1564,7 +1564,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     </nav>
     <div class="sidebar-footer">
       <button class="btn-settings" id="btnSettings">⚙ 设置</button>
-      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.87</div>
+      <div id="footerVersion" style="text-align:center;font-size:10px;color:var(--gray-400);margin-top:8px;user-select:none">v14.88</div>
     </div>
   </aside>
 
@@ -2230,7 +2230,7 @@ a.rd-note-book:hover{color:var(--blue-500)}
     <input type="file" id="importFileInput" accept="application/json,.json" style="display:none">
     <label style="margin-top:12px">版本与更新</label>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.87</span>
+      <span id="settingsVersion" style="font-size:13px;color:var(--gray-500);font-weight:600;white-space:nowrap">v14.88</span>
       <button type="button" class="btn btn-secondary" id="btnForceUpdate" style="flex:1">🔄 一键强制更新</button>
     </div>
     <p class="modal-hint">卸载离线缓存并重新加载最新代码。若页面底部版本号没变（缓存没刷新），点这里即可。</p>
@@ -2281,7 +2281,7 @@ var WORLD_MAP = null;
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 // 当前应用版本号（页脚与设置页显示；升级时与 sw.js 的 VERSION 一起改）
-const APP_VERSION = 'v14.87';
+const APP_VERSION = 'v14.88';
 const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const LS_KEYS = {
   plans: 'amber_plans_v3', events: 'amber_events_v3', checkins: 'amber_checkins_v3',
@@ -7262,11 +7262,16 @@ function rdAssistData(bookId) {
     });
   }
   // v14.86: 章节名 → 展示标签（真实目录「第N章 标题」优先，否则用原章节名）
+  // v14.88: 同时建立章节名 → 章序号 idx 的映射，用于把划线/想法按章节从小到大排序
   const chapLabel = {};
+  const chapIdx = {};
   if (chaptersReal) {
     ((_rd.chapters || {})[bookId] || []).forEach(c => {
       const k = rdNormChapter(c.title);
-      if (k) chapLabel[k] = (Number(c.idx) > 0 ? `第${c.idx}章 ` : '') + String(c.title || '').trim();
+      if (!k) return;
+      chapLabel[k] = (Number(c.idx) > 0 ? `第${c.idx}章 ` : '') + String(c.title || '').trim();
+      const ix = Number(c.idx);
+      if (Number.isFinite(ix) && ix > 0 && (chapIdx[k] == null || ix < chapIdx[k])) chapIdx[k] = ix;
     });
   }
   const labelOf = title => {
@@ -7274,10 +7279,21 @@ function rdAssistData(bookId) {
     if (!t) return '';
     return chapLabel[rdNormChapter(t)] || t;
   };
+  // 章序号：归一化标题命中真实目录取 idx（越小越靠前），匹配不到/无章节的排最后（Infinity）
+  const idxOf = title => {
+    const k = rdNormChapter(title);
+    if (!k) return Infinity;
+    const ix = chapIdx[k];
+    return ix != null ? ix : Infinity;
+  };
+  // v14.88: 划线/想法按章序号升序；同章内保持原始顺序（稳定排序）；无章节的排末尾
+  const byChapter = (a, b) => a._idx - b._idx;
   const marks = all.filter(n => n.type === 'mark' && String(n.quote || '').trim())
-    .map(n => ({ text: String(n.quote).trim(), chapter: labelOf(n.chapterTitle) }));
+    .map(n => ({ text: String(n.quote).trim(), chapter: labelOf(n.chapterTitle), _idx: idxOf(n.chapterTitle) }))
+    .sort(byChapter);
   const reviews = all.filter(n => n.type === 'review' && String(n.content || '').trim())
-    .map(n => ({ text: String(n.content).trim(), quote: String(n.quote || '').trim(), chapter: labelOf(n.chapterTitle) }));
+    .map(n => ({ text: String(n.content).trim(), quote: String(n.quote || '').trim(), chapter: labelOf(n.chapterTitle), _idx: idxOf(n.chapterTitle) }))
+    .sort(byChapter);
   return { chapters, chaptersReal, marks, reviews, total: all.length };
 }
 function rdAssistRender() {
